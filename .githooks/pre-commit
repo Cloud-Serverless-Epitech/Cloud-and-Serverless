@@ -1,0 +1,22 @@
+#!/bin/sh
+# Refuses to commit unless commit and tag signing is configured.
+# It cannot check the signature itself: the commit does not exist yet.
+# The ruleset on main enforces signatures server-side (--no-verify skips this hook).
+# Enable once per clone: git config core.hooksPath .githooks
+
+fail() { echo "pre-commit: $1" >&2; exit 1; }
+
+[ "$(git config --bool commit.gpgsign)" = true ] || fail "commit signing is off: git config --global commit.gpgsign true"
+[ "$(git config --bool tag.gpgsign)" = true ] || fail "tag signing is off: git config --global tag.gpgsign true"
+
+if [ "$(git config gpg.format)" = ssh ]; then
+  key=$(git config --path user.signingkey) || fail "no SSH signing key: git config --global user.signingkey ~/.ssh/id_ed25519.pub"
+  case $key in key::*) ;; *) [ -f "$key" ] || fail "SSH signing key not found: $key" ;; esac
+else
+  email=$(git config user.email)
+  key=$(git config user.signingkey || echo "$email")
+  gpg --list-secret-keys "$key" >/dev/null 2>&1 || fail "no GPG secret key for $key"
+  # GitHub only shows Verified when the commit email is one of the key's identities.
+  gpg --list-secret-keys --with-colons "$key" | grep -qiF "<$email>" ||
+    fail "GPG key $key has no identity <$email>: add it with gpg --quick-add-uid"
+fi
