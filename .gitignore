@@ -1,1 +1,5 @@
 *.pdf
+*.tfstate
+.terraform/
+*.json
+.env
