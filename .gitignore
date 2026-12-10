@@ -3,3 +3,5 @@
 .terraform/
 *.json
 .env
+*.tfstate.*
+crash.log
