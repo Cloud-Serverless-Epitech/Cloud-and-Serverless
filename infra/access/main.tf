@@ -17,14 +17,6 @@ resource "google_project_iam_member" "instructor_editor" {
   member  = "user:jeremie@jjaouen.com"
 }
 
-resource "google_billing_account_iam_member" "instructor_billing_viewer" {
-  count = var.billing_account_id == "" ? 0 : 1
-
-  billing_account_id = var.billing_account_id
-  role               = "roles/billing.viewer"
-  member             = "user:jeremie@jjaouen.com"
-}
-
 resource "google_project_iam_member" "team_members" {
   for_each = toset(var.team_emails)
   project  = var.project_id
@@ -33,7 +25,7 @@ resource "google_project_iam_member" "team_members" {
 }
 
 resource "github_repository_collaborator" "team" {
-  for_each = toset(var.team_github_usernames)
+  for_each = var.manage_github_collaborators ? toset(var.team_github_usernames) : toset([])
 
   repository = split("/", var.github_repo)[1]
   username   = each.value
@@ -41,6 +33,8 @@ resource "github_repository_collaborator" "team" {
 }
 
 resource "github_repository_collaborator" "instructor" {
+  count = var.manage_github_collaborators ? 1 : 0
+
   repository = split("/", var.github_repo)[1]
   username   = var.instructor_github_username
   permission = "admin"

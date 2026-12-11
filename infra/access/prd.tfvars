@@ -8,11 +8,11 @@ team_github_usernames = [
   "SizzleUnrlsd",
   "z0ubi"
 ]
-instructor_github_username = "Kloox"
+instructor_github_username  = "Kloox"
+manage_github_collaborators = false
 team_emails = [
   "hugopayet97411@gmail.com",
   "tranminhphucofficiel@gmail.com",
   "evan.tangatchy@gmail.com"
 ]
-environment        = "prd"
-billing_account_id = "019A9A-00CEFE-93E7E3"
+environment = "prd"

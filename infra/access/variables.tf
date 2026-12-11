@@ -28,6 +28,11 @@ variable "instructor_github_username" {
   description = "GitHub username of the instructor"
 }
 
+variable "manage_github_collaborators" {
+  type        = bool
+  description = "Whether this environment's state manages repository collaborators"
+}
+
 variable "team_emails" {
   type        = list(string)
   description = "Google account emails of the 3 team members"
@@ -41,10 +46,4 @@ variable "environment" {
     condition     = contains(["dev", "prd"], var.environment)
     error_message = "environment must be dev or prd."
   }
-}
-
-variable "billing_account_id" {
-  type        = string
-  description = "GCP billing account ID"
-  default     = ""
 }
