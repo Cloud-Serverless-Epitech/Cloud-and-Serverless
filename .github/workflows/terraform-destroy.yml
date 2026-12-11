@@ -1,0 +1,60 @@
+name: Terraform Destroy
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to destroy
+        required: true
+        type: choice
+        options:
+          - dev
+          - prd
+      confirmation:
+        description: Type DESTROY-dev or DESTROY-prd to confirm
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terraform-foundation
+  cancel-in-progress: false
+
+jobs:
+  destroy:
+    name: destroy-${{ inputs.environment }}
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: infra/foundation
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_version: 1.9.8
+          terraform_wrapper: false
+      - name: Require explicit confirmation
+        env:
+          TARGET_ENV: ${{ inputs.environment }}
+          CONFIRMATION: ${{ inputs.confirmation }}
+        run: test "$CONFIRMATION" = "DESTROY-$TARGET_ENV"
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2.1.13
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOYER_SA }}
+      - name: Initialize selected backend
+        env:
+          TARGET_ENV: ${{ inputs.environment }}
+        run: terraform init -input=false -backend-config="backends/${TARGET_ENV}.hcl"
+      - name: Destroy selected environment
+        env:
+          TARGET_ENV: ${{ inputs.environment }}
+        run: terraform destroy -input=false -auto-approve -lock-timeout=5m -var-file="${TARGET_ENV}.tfvars"
