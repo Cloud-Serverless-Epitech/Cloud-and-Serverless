@@ -6,8 +6,13 @@ resource "google_project_service" "required_apis" {
     "cloudresourcemanager.googleapis.com"
   ])
 
-  project = var.project_id
-  service = each.value
+  project            = var.project_id
+  service            = each.value
+  disable_on_destroy = false
+}
+
+locals {
+  plan_environment = "${var.environment}-plan"
 }
 
 # 1. Accès humains : Professeur (obligatoire) + Membres de l'équipe
@@ -29,7 +34,7 @@ resource "github_repository_collaborator" "team" {
 
   repository = split("/", var.github_repo)[1]
   username   = each.value
-  permission = "admin"
+  permission = "maintain"
 }
 
 resource "github_repository_collaborator" "instructor" {
@@ -37,7 +42,7 @@ resource "github_repository_collaborator" "instructor" {
 
   repository = split("/", var.github_repo)[1]
   username   = var.instructor_github_username
-  permission = "admin"
+  permission = "triage"
 }
 
 # 2. Service Accounts GitHub Actions
@@ -74,6 +79,12 @@ resource "google_project_iam_member" "terraform_planner_roles" {
   member  = "serviceAccount:${google_service_account.terraform_planner.email}"
 }
 
+resource "google_storage_bucket_iam_member" "terraform_planner_state" {
+  bucket = var.terraform_state_bucket
+  role   = "roles/storage.objectUser"
+  member = "serviceAccount:${google_service_account.terraform_planner.email}"
+}
+
 # 3. Workload Identity Pool & Provider OIDC pour GitHub
 resource "google_iam_workload_identity_pool" "github" {
   workload_identity_pool_id = "github-actions-pool"
@@ -92,7 +103,7 @@ resource "google_iam_workload_identity_pool_provider" "github" {
     "attribute.environment" = "assertion.environment"
   }
 
-  attribute_condition = "assertion.repository == '${var.github_repo}' && attribute.environment == '${var.environment}'"
+  attribute_condition = "assertion.repository == '${var.github_repo}' && (attribute.environment == '${var.environment}' || attribute.environment == '${local.plan_environment}')"
 
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"
@@ -103,11 +114,11 @@ resource "google_iam_workload_identity_pool_provider" "github" {
 resource "google_service_account_iam_member" "wif_binding" {
   service_account_id = google_service_account.deployer.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/${var.github_repo}/attribute.environment/${var.environment}"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.environment/${var.environment}"
 }
 
 resource "google_service_account_iam_member" "planner_wif_binding" {
   service_account_id = google_service_account.terraform_planner.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/${var.github_repo}/attribute.environment/${var.environment}"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.environment/${local.plan_environment}"
 }

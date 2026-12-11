@@ -10,6 +10,7 @@ team_github_usernames = [
 ]
 instructor_github_username  = "Kloox"
 manage_github_collaborators = false
+terraform_state_bucket      = "coldstart-prd-tfstate"
 team_emails = [
   "hugopayet97411@gmail.com",
   "tranminhphucofficiel@gmail.com",

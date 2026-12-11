@@ -33,6 +33,11 @@ variable "manage_github_collaborators" {
   description = "Whether this environment's state manages repository collaborators"
 }
 
+variable "terraform_state_bucket" {
+  type        = string
+  description = "GCS bucket used for this environment's Terraform state"
+}
+
 variable "team_emails" {
   type        = list(string)
   description = "Google account emails of the 3 team members"
