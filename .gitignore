@@ -1,5 +1,13 @@
 *.pdf
-*.tfstate
-.terraform/
-*.json
 .env
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+
+# GCP service-account keys (never commit them; CI uses Workload Identity)
+*-cloudnative-*.json
+*credentials*.json
+*-key.json
