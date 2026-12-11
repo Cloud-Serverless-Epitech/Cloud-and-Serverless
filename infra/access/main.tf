@@ -11,6 +11,26 @@ resource "google_project_service" "required_apis" {
   disable_on_destroy = false
 }
 
+# The bucket stores this stack's remote state, so Terraform must never delete it.
+resource "google_storage_bucket" "terraform_state" {
+  project                     = var.project_id
+  name                        = var.terraform_state_bucket
+  location                    = var.region
+  storage_class               = "STANDARD"
+  force_destroy               = false
+  uniform_bucket_level_access = false
+  public_access_prevention    = "inherited"
+  deletion_policy             = "PREVENT"
+
+  soft_delete_policy {
+    retention_duration_seconds = 604800
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
 locals {
   plan_environment = "${var.environment}-plan"
 }
