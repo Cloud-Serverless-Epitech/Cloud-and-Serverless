@@ -1,8 +1,28 @@
+resource "google_project_service" "required_apis" {
+  for_each = toset([
+    "iam.googleapis.com",
+    "iamcredentials.googleapis.com",
+    "sts.googleapis.com",
+    "cloudresourcemanager.googleapis.com"
+  ])
+
+  project = var.project_id
+  service = each.value
+}
+
 # 1. Accès humains : Professeur (obligatoire) + Membres de l'équipe
 resource "google_project_iam_member" "instructor_editor" {
   project = var.project_id
   role    = "roles/editor"
   member  = "user:jeremie@jjaouen.com"
+}
+
+resource "google_billing_account_iam_member" "instructor_billing_viewer" {
+  count = var.billing_account_id == "" ? 0 : 1
+
+  billing_account_id = var.billing_account_id
+  role               = "roles/billing.viewer"
+  member             = "user:jeremie@jjaouen.com"
 }
 
 resource "google_project_iam_member" "team_members" {
@@ -12,13 +32,26 @@ resource "google_project_iam_member" "team_members" {
   member   = "user:${each.value}"
 }
 
-# 2. Service Account utilisé par GitHub Actions pour déployer l'infra
+resource "github_repository_collaborator" "team" {
+  for_each = toset(var.team_github_usernames)
+
+  repository = split("/", var.github_repo)[1]
+  username   = each.value
+  permission = "admin"
+}
+
+resource "github_repository_collaborator" "instructor" {
+  repository = split("/", var.github_repo)[1]
+  username   = var.instructor_github_username
+  permission = "admin"
+}
+
+# 2. Service Accounts GitHub Actions
 resource "google_service_account" "deployer" {
   account_id   = "coldstart-deployer"
   display_name = "GitHub Actions Terraform Deployer"
 }
 
-# Droits du deployer pour créer réseau, GKE, IAM, Pub/Sub, Cloud Run, etc.
 resource "google_project_iam_member" "deployer_roles" {
   for_each = toset([
     "roles/editor",
@@ -29,6 +62,22 @@ resource "google_project_iam_member" "deployer_roles" {
   project = var.project_id
   role    = each.value
   member  = "serviceAccount:${google_service_account.deployer.email}"
+}
+
+resource "google_service_account" "terraform_planner" {
+  account_id   = "coldstart-terraform-planner"
+  display_name = "GitHub Actions Terraform Planner"
+}
+
+resource "google_project_iam_member" "terraform_planner_roles" {
+  for_each = toset([
+    "roles/viewer",
+    "roles/serviceusage.serviceUsageViewer"
+  ])
+
+  project = var.project_id
+  role    = each.value
+  member  = "serviceAccount:${google_service_account.terraform_planner.email}"
 }
 
 # 3. Workload Identity Pool & Provider OIDC pour GitHub
@@ -43,13 +92,13 @@ resource "google_iam_workload_identity_pool_provider" "github" {
   display_name                       = "GitHub OIDC Provider"
 
   attribute_mapping = {
-    "google.subject"       = "assertion.sub"
-    "attribute.actor"      = "assertion.actor"
-    "attribute.repository" = "assertion.repository"
+    "google.subject"        = "assertion.sub"
+    "attribute.actor"       = "assertion.actor"
+    "attribute.repository"  = "assertion.repository"
+    "attribute.environment" = "assertion.environment"
   }
 
-  # Sécurité : interdit tout autre dépôt GitHub d'utiliser ce pool
-  attribute_condition = "assertion.repository == '${var.github_repo}'"
+  attribute_condition = "assertion.repository == '${var.github_repo}' && attribute.environment == '${var.environment}'"
 
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"
@@ -60,5 +109,11 @@ resource "google_iam_workload_identity_pool_provider" "github" {
 resource "google_service_account_iam_member" "wif_binding" {
   service_account_id = google_service_account.deployer.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/${var.github_repo}"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/${var.github_repo}/attribute.environment/${var.environment}"
+}
+
+resource "google_service_account_iam_member" "planner_wif_binding" {
+  service_account_id = google_service_account.terraform_planner.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/${var.github_repo}/attribute.environment/${var.environment}"
 }

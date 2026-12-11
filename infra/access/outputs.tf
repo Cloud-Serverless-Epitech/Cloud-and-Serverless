@@ -7,3 +7,8 @@ output "deployer_sa" {
   value       = google_service_account.deployer.email
   description = "Valeur à copier dans la variable GitHub DEPLOYER_SA"
 }
+
+output "terraform_planner_sa" {
+  value       = google_service_account.terraform_planner.email
+  description = "SA read-only pour terraform plan"
+}
